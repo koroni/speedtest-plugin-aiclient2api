@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speedtest — bridge connection</title>
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#2a2f3a; --fg:#d7dae0; --dim:#8b93a1; --accent:#4f8cff; --ok:#3fb96f; --bad:#e05656; --gold:#c9a44f; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font:14px/1.5 system-ui, sans-serif; margin:0 auto; padding:24px; max-width:980px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:12.5px; margin-bottom:4px; }
+  .proxyline { color:var(--dim); font-size:12.5px; margin-bottom:20px; }
+  .proxyline b { color:var(--fg); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .grow { flex:1; }
+  h2 { font-size:14px; margin:0 0 12px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  select, button { background:#1f242e; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; }
+  button { background:var(--accent); border-color:transparent; color:#fff; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.ghost { background:transparent; border:1px solid var(--line); font-weight:400; }
+  .switch { position:relative; width:44px; height:24px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; inset:0; background:#333a46; border-radius:24px; transition:.2s; cursor:pointer; }
+  .slider:before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .switch input:checked + .slider { background:var(--ok); }
+  .switch input:checked + .slider:before { transform:translateX(20px); }
+  .note { color:var(--dim); font-size:12px; }
+  .steps { display:flex; gap:6px; flex-wrap:wrap; }
+  .step { padding:2px 8px; border-radius:12px; border:1px solid var(--line); color:var(--dim); font-size:11.5px; line-height:1.3; }
+  .step.active { color:#fff; border-color:var(--accent); background:#1d2637; }
+  .step.done { color:var(--ok); border-color:var(--ok); }
+  .inline-progress { display:flex; align-items:center; gap:10px; min-width:260px; max-width:440px; flex:1; }
+  .inline-progress .bar { height:6px; background:#1d222c; border:1px solid var(--line); border-radius:4px; overflow:hidden; flex:1; min-width:80px; }
+  .inline-progress .bar > div { height:100%; background:var(--accent); width:0%; transition:width .3s; }
+  .inline-progress .text { color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-top:12px; }
+  .kpi { background:#1d222c; border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .kpi .v { font-size:16px; font-weight:700; word-break:break-all; }
+  .kpi .l { color:var(--dim); font-size:11.5px; margin-top:2px; }
+  .speeds { display:flex; gap:28px; margin-top:14px; flex-wrap:wrap; }
+  .speeds .big { font-size:26px; font-weight:800; }
+  .speeds .unit { font-size:12.5px; color:var(--dim); font-weight:400; }
+  .speeds .tag { font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); }
+  .speeds .proxy { color:#7fd0a4; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.03em; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11.5px; border:1px solid var(--line); }
+  .badge.auto { color:var(--accent); border-color:var(--accent); }
+  .badge.manual { color:var(--gold); border-color:var(--gold); }
+  .badge.ok { color:var(--ok); border-color:var(--ok); }
+  .badge.fail { color:var(--bad); border-color:var(--bad); }
+  .warn { color:var(--gold); font-size:12.5px; margin-top:8px; white-space:pre-line; }
+  .err { color:var(--bad); margin-top:8px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+  <h1>Outbound connection test</h1>
+  <div class="sub">AIClient2API · measures actual outbound network route: configured PROXY_URL when present, otherwise default route · <span id="ver"></span></div>
+  <div class="proxyline" id="pathLine">connection: loading…</div>
+
+  <div class="card">
+    <h2>Continuous monitoring (background)</h2>
+    <div class="row">
+      <label class="switch" title="Continuous monitoring">
+        <input type="checkbox" id="autoToggle">
+        <span class="slider"></span>
+      </label>
+      <span>every</span>
+      <select id="interval">
+        <option value="5">5 min</option>
+        <option value="15" selected>15 min</option>
+        <option value="30">30 min</option>
+        <option value="60">1 h</option>
+      </select>
+      <span class="note" id="nextRun"></span>
+      <span class="grow"></span>
+      <span class="note">light check: trace + latency + 1 MB download (proxy-first) · history keeps up to 50 runs, survives restarts</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Manual test</h2>
+    <div class="row">
+      <button id="runBtn">Run test now</button>
+      <span>download size:</span>
+      <select id="dlSize">
+        <option value="1">1 MB</option>
+        <option value="5">5 MB</option>
+        <option value="25" selected>25 MB</option>
+        <option value="100">100 MB</option>
+      </select>
+      <div class="steps hidden" id="steps"></div>
+      <div class="inline-progress hidden" id="progressWrap">
+        <div class="bar"><div id="progressFill"></div></div>
+        <div class="text" id="progressText"></div>
+      </div>
+      <span class="grow"></span>
+      <span class="note" id="runHint"></span>
+    </div>
+    <div class="err hidden" id="jobErr" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="latestCard">
+    <div class="row" style="margin-bottom:12px">
+      <h2 style="margin:0" id="latestHeading">Current test</h2>
+      <span class="grow"></span>
+      <span id="latestMeta" class="note"></span>
+    </div>
+    <div id="result">
+      <div class="speeds">
+        <div><span class="tag">↓ download</span><br><span class="big" id="kpiDl">—</span></div>
+        <div><span class="tag">↑ upload</span><br><span class="big" id="kpiUp">—</span></div>
+        <div><span class="tag proxy">exit IP</span><br><span class="big proxy" id="kpiIp">—</span></div>
+      </div>
+      <div class="grid">
+        <div class="kpi"><div class="v" id="kpiGeo">—</div><div class="l">country / city</div></div>
+        <div class="kpi"><div class="v" id="kpiIsp">—</div><div class="l">ISP</div></div>
+        <div class="kpi"><div class="v" id="kpiAsn">—</div><div class="l">ASN</div></div>
+        <div class="kpi"><div class="v" id="kpiColo">—</div><div class="l">Cloudflare colo</div></div>
+        <div class="kpi"><div class="v" id="kpiProto">—</div><div class="l">TLS / HTTP</div></div>
+        <div class="kpi"><div class="v" id="kpiDns">—</div><div class="l">DNS</div></div>
+        <div class="kpi"><div class="v" id="kpiTtfb">—</div><div class="l">trace TTFB</div></div>
+      </div>
+      <table>
+        <thead><tr><th>Latency (ttfb)</th><th class="num">min, ms</th><th class="num">avg, ms</th><th class="num">max, ms</th><th class="num">jitter, ms</th><th class="num">ok/total</th></tr></thead>
+        <tbody id="latBody">
+          <tr><td>cp.cloudflare.com</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+          <tr><td>www.gstatic.com</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+      <div class="note" id="resNote" style="margin-top:8px">Ready for test</div>
+      <div class="warn hidden" id="resWarn"></div>
+      <div class="err hidden" id="resErr"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>History</h2>
+    <div class="row">
+      <button class="ghost" id="histBtn">Refresh</button>
+    </div>
+    <div id="history"></div>
+  </div>
+
+<script type="module">
+import { createPluginApi } from '/app/plugin-page-api.js';
+const api = createPluginApi('/speedtest');
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '—').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v, suf = '') => (v === null || v === undefined) ? '—' : esc(v) + suf;
+const STEP_LABELS = { info: 'Egress / ISP', dns: 'DNS', latency: 'Latency', download: 'Download', upload: 'Upload' };
+
+let pollTimer = null;
+let clockTimer = null;
+let nextRunAt = null;
+let lastStatus = null;
+
+function renderSteps(steps, current) {
+  const el = $('steps');
+  el.classList.toggle('hidden', !steps || !steps.length);
+  el.innerHTML = steps.map((s) =>
+    `<span class="step ${s === current ? 'active' : 'done'}">${esc(STEP_LABELS[s] || s)}</span>`).join('');
+}
+
+function renderPathLine(p) {
+  if (p && p.mode === 'proxy') {
+    const prov = (p.providers || []).join(', ') || '—';
+    $('pathLine').innerHTML = `connection: <b>proxy ${esc(p.url)}</b> (providers: ${esc(prov)}) — outbound traffic routed via configured proxy`;
+  } else {
+    $('pathLine').textContent = 'connection: direct (default route) — no PROXY_URL configured';
+  }
+}
+
+// Download size presets depending on route
+function renderSizeOptions(mode) {
+  const sel = $('dlSize');
+  if (sel.dataset.mode === mode) return;
+  sel.dataset.mode = mode;
+  const opts = mode === 'proxy'
+    ? [['1', '1 MB'], ['5', '5 MB'], ['25', '25 MB']]
+    : [['5', '5 MB'], ['25', '25 MB'], ['100', '100 MB']];
+  const def = mode === 'proxy' ? '5' : '25';
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${v}"${v === def ? ' selected' : ''}>${l}</option>`).join('');
+}
+
+function clearResultFields(isRunning = false) {
+  $('latestHeading').textContent = isRunning ? 'Current test (measuring…)' : 'Current test';
+  $('latestMeta').textContent = isRunning ? 'test in progress…' : '';
+  $('kpiDl').innerHTML = '—';
+  $('kpiUp').innerHTML = '—';
+  $('kpiIp').textContent = '—';
+  $('kpiGeo').textContent = '—';
+  $('kpiIsp').textContent = '—';
+  $('kpiAsn').textContent = '—';
+  $('kpiColo').textContent = '—';
+  $('kpiProto').textContent = '—';
+  $('kpiDns').textContent = '—';
+  $('kpiTtfb').textContent = '—';
+  $('latBody').innerHTML = `
+    <tr><td>cp.cloudflare.com</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+    <tr><td>www.gstatic.com</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
+  $('resNote').textContent = isRunning ? 'measuring in real-time…' : 'Ready for test';
+  $('resWarn').classList.add('hidden');
+  $('resWarn').textContent = '';
+  $('resErr').classList.add('hidden');
+  $('resErr').textContent = '';
+}
+
+function renderResult(r, isRunning = false) {
+  if (!r) {
+    clearResultFields(isRunning);
+    return;
+  }
+  const i = r.info || {};
+  const lat = r.latency || {};
+  const warn = (r.warning || []).join('\n');
+  const latRow = (name, s) => `
+    <tr><td>${esc(name)}</td><td class="num">${num(s?.minMs)}</td><td class="num">${num(s?.avgMs)}</td>
+    <td class="num">${num(s?.maxMs)}</td><td class="num">${num(s?.jitterMs)}</td>
+    <td class="num">${s ? `${s.ok}/${s.count}` : '—'}</td></tr>`;
+  const dl = r.download || {};
+  const up = r.upload || {};
+
+  $('latestHeading').textContent = isRunning ? 'Current test (measuring…)' : 'Latest test result';
+  const kindBadge = r.kind ? `<span class="badge ${r.kind === 'auto' ? 'auto' : 'manual'}">${esc(r.kind)}</span>` : '';
+  const timeStr = r.finishedAt
+    ? `finished ${esc(r.finishedAt.replace('T', ' ').replace('Z', ' UTC'))}`
+    : (r.startedAt ? `started ${esc(r.startedAt.replace('T', ' ').replace('Z', ' UTC'))}` : '');
+  $('latestMeta').innerHTML = [kindBadge, timeStr].filter(Boolean).join(' · ');
+
+  // Update speed values
+  if (dl.mbps != null) {
+    $('kpiDl').innerHTML = `${esc(dl.mbps)} <span class="unit">Mbps${dl.inProgress ? ' (measuring…)' : ''}</span>`;
+  } else {
+    $('kpiDl').innerHTML = dl.inProgress ? '<span class="unit">downloading…</span>' : '—';
+  }
+
+  if (up.mbps != null) {
+    $('kpiUp').innerHTML = `${esc(up.mbps)} <span class="unit">Mbps</span>`;
+  } else {
+    $('kpiUp').innerHTML = up.inProgress ? '<span class="unit">uploading…</span>' : '—';
+  }
+
+  $('kpiIp').textContent = i.ip ?? '—';
+  $('kpiGeo').textContent = [i.country, i.city].filter(Boolean).join(' / ') || '—';
+  $('kpiIsp').textContent = i.isp ?? '—';
+  $('kpiAsn').textContent = i.asn ?? '—';
+  $('kpiColo').textContent = i.colo ?? '—';
+  $('kpiProto').textContent = [i.tls, i.http].filter(Boolean).join(' / ') || '—';
+  $('kpiDns').textContent = r.dnsMs != null ? `${r.dnsMs} ms` : '—';
+  $('kpiTtfb').textContent = i.ttfbMs != null ? `${i.ttfbMs} ms` : '—';
+
+  $('latBody').innerHTML = `${latRow('cp.cloudflare.com', lat.cloudflare)}${latRow('www.gstatic.com', lat.gstatic)}`;
+
+  let noteText = '';
+  if (dl.bytes != null) {
+    noteText += `download ${esc(dl.bytes)} bytes in ${num(dl.totalMs)} ms `;
+    if (dl.ttfbMs != null) noteText += `(ttfb ${num(dl.ttfbMs)} ms) `;
+  } else if (dl.inProgress) {
+    noteText += 'download in progress… ';
+  }
+  if (up.bytes != null && !up.inProgress) {
+    noteText += `· upload ${esc(up.bytes)} bytes in ${num(up.totalMs)} ms `;
+  } else if (up.inProgress) {
+    noteText += '· upload in progress… ';
+  }
+  if (r.finishedAt) {
+    noteText += `· finished ${esc(r.finishedAt)}`;
+  } else if (isRunning) {
+    noteText += '· measuring in real-time';
+  }
+  $('resNote').textContent = noteText || '—';
+
+  if (warn) {
+    $('resWarn').textContent = `⚠ ${warn}`;
+    $('resWarn').classList.remove('hidden');
+  } else {
+    $('resWarn').classList.add('hidden');
+  }
+
+  if (r.error) {
+    $('resErr').textContent = `Error: ${r.error}`;
+    $('resErr').classList.remove('hidden');
+  } else {
+    $('resErr').classList.add('hidden');
+  }
+}
+
+function renderProgress(job) {
+  const wrap = $('progressWrap');
+  if (!job || job.status !== 'running' || !job.progress) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const pr = job.progress;
+  const pct = Math.max(4, Math.round((pr.stepIndex / pr.totalSteps) * 100));
+  $('progressFill').style.width = pct + '%';
+  updateProgressText();
+}
+
+// Ticks every second to update UI countdowns smoothly between server polls
+function updateProgressText() {
+  const job = lastStatus && lastStatus.job;
+  if (!job || job.status !== 'running' || !job.progress) return;
+  const pr = job.progress;
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.round(sec % 60))).padStart(2, '0')}`;
+  const elapsed = Math.max(0, (Date.now() - new Date(job.startedAt).getTime()) / 1000);
+  const left = Math.max(0, (new Date(pr.endsAt).getTime() - Date.now()) / 1000);
+  $('progressText').title = `${pr.detail || 'working…'} · step aborts in ${fmt(left)}`;
+  $('progressText').textContent =
+    `${fmt(elapsed)} · ${STEP_LABELS[pr.step] || pr.step} (${pr.stepIndex}/${pr.totalSteps})`;
+}
+
+function renderStatus(s) {
+  lastStatus = s;
+  $('ver').textContent = `speedtest plugin v1.5.0`;
+  renderPathLine(s.path);
+  renderSizeOptions(s.path?.mode || 'direct');
+  const job = s.job;
+  const running = job && job.status === 'running';
+  $('runBtn').disabled = !!running;
+  $('runHint').textContent = running ? 'test in progress…' : '';
+  if (running) {
+    renderSteps(job.steps, job.step);
+    renderProgress(job);
+    if (job.result) renderResult(job.result, true);
+  } else if (job && job.result) {
+    renderSteps(job.steps, null);
+    $('progressWrap').classList.add('hidden');
+    renderResult(job.result, false);
+    if (job.status === 'error') {
+      $('jobErr').textContent = 'Test stopped: ' + (job.error || 'unknown') + ' — partial results shown below.';
+      $('jobErr').classList.remove('hidden');
+    } else {
+      $('jobErr').classList.add('hidden');
+    }
+  } else if (s.last) {
+    $('progressWrap').classList.add('hidden');
+    // If no active job result in memory, status includes last summary
+  } else if (!job) {
+    clearResultFields(false);
+  }
+  // auto-test settings (don't clobber the select while the user is editing it)
+  $('autoToggle').checked = !!s.settings.auto;
+  if (document.activeElement !== $('interval')) $('interval').value = String(s.settings.intervalMin);
+  nextRunAt = s.nextRunAt ? new Date(s.nextRunAt).getTime() : null;
+}
+
+function renderHistory(h) {
+  const rows = (h.history || []).map((e) => `
+    <tr>
+      <td>${esc((e.at || '').replace('T', ' ').replace('Z', ' UTC'))}</td>
+      <td><span class="badge ${e.kind === 'auto' ? 'auto' : 'manual'}">${e.kind === 'auto' ? 'auto' : 'manual'}</span></td>
+      <td><span class="badge ${e.ok ? 'ok' : 'fail'}">${e.ok ? 'ok' : 'fail'}</span></td>
+      <td>${esc(e.ip ?? '—')}</td>
+      <td>${esc([e.loc, e.colo].filter(Boolean).join(' / ') || '—')}</td>
+      <td class="num">${num(e.latencyAvgMs)}</td>
+      <td class="num">${num(e.jitterMs)}</td>
+      <td class="num">${num(e.downMbps)}</td>
+      <td>${esc(e.error ?? '')}</td>
+    </tr>`).join('');
+  $('history').innerHTML = rows ? `
+    <table>
+      <thead><tr><th>Time</th><th>Type</th><th>Status</th><th>Exit IP</th><th>loc / colo</th>
+      <th class="num">latency, ms</th><th class="num">jitter, ms</th><th class="num">down, Mbps</th><th>Error</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>` : '<div class="note">No history yet — enable continuous monitoring or click "Run test now".</div>';
+}
+
+async function pollLoop() {
+  try {
+    const s = await api.get('/status');
+    renderStatus(s);
+    if (s.job && s.job.status === 'running') {
+      pollTimer = setTimeout(pollLoop, 1500);
+    } else if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+      const h = await api.get('/history');
+      renderHistory(h);
+    }
+  } catch { /* network errors — stay silent, next tick retries */ }
+}
+
+async function tickClock() {
+  updateProgressText(); // Step countdown timer update
+  if (!nextRunAt) { $('nextRun').textContent = $('autoToggle').checked ? 'calculating…' : 'off'; return; }
+  const left = Math.max(0, Math.round((nextRunAt - Date.now()) / 1000));
+  const mm = Math.floor(left / 60), ss = left % 60;
+  $('nextRun').textContent = `next auto test in ${mm}:${String(ss).padStart(2, '0')}`;
+}
+
+$('autoToggle').addEventListener('change', async (ev) => {
+  const s = await api.post({ auto: ev.target.checked, intervalMin: Number($('interval').value) }, '/auto');
+  renderStatus(s);
+  clockTimer = clockTimer || setInterval(tickClock, 1000);
+  tickClock();
+});
+$('interval').addEventListener('change', async () => {
+  const s = await api.post({ auto: $('autoToggle').checked, intervalMin: Number($('interval').value) }, '/auto');
+  renderStatus(s);
+  tickClock();
+});
+$('runBtn').addEventListener('click', async () => {
+  $('jobErr').classList.add('hidden');
+  renderSteps(['info', 'dns', 'latency', 'download', 'upload'], null);
+  renderResult(null, true);
+  try {
+    const r = await api.post({ downloadSize: Number($('dlSize').value) }, '/run');
+    if (r.error === 'busy') { $('runHint').textContent = 'already running…'; return; }
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollLoop, 800);
+  } catch (e) { $('runHint').textContent = 'start failed: ' + e.message; }
+});
+$('histBtn').addEventListener('click', async () => renderHistory(await api.get('/history')));
+
+// boot: status + history, poll if something is already running, auto-test clock
+pollLoop().then(async () => { renderHistory(await api.get('/history')); });
+clockTimer = setInterval(tickClock, 1000);
+tickClock();
+</script>
+</body>
+</html>
