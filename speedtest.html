@@ -171,9 +171,9 @@ function renderSteps(steps, current) {
 function renderPathLine(p) {
   if (p && p.mode === 'proxy') {
     const prov = (p.providers || []).join(', ') || '—';
-    $('pathLine').innerHTML = `connection: <b>proxy ${esc(p.url)}</b> (providers: ${esc(prov)}) — outbound traffic routed via configured proxy`;
+    $('pathLine').innerHTML = `connection: <b>proxy ${esc(p.display || 'configured proxy')}</b> (providers: ${esc(prov)}) — outbound traffic routed via configured proxy`;
   } else {
-    $('pathLine').textContent = 'connection: direct (default route) — no PROXY_URL configured';
+    $('pathLine').textContent = 'connection: ' + esc(p?.display || (p?.proxyConfigured ? 'proxy configured but unavailable; direct fallback' : 'direct (default route)')) + '';
   }
 }
 
@@ -228,7 +228,8 @@ function renderResult(r, isRunning = false) {
   const up = r.upload || {};
 
   $('latestHeading').textContent = isRunning ? 'Current test (measuring…)' : 'Latest test result';
-  const kindBadge = r.kind ? `<span class="badge ${r.kind === 'auto' ? 'auto' : 'manual'}">${esc(r.kind)}</span>` : '';
+  const source = r.source || 'manual';
+  const kindBadge = `<span class="badge ${source === 'auto' ? 'auto' : 'manual'}">${esc(source)}</span>`;
   const timeStr = r.finishedAt
     ? `finished ${esc(r.finishedAt.replace('T', ' ').replace('Z', ' UTC'))}`
     : (r.startedAt ? `started ${esc(r.startedAt.replace('T', ' ').replace('Z', ' UTC'))}` : '');
@@ -335,7 +336,7 @@ function renderStatus(s) {
     renderSteps(job.steps, null);
     $('progressWrap').classList.add('hidden');
     renderResult(job.result, false);
-    if (job.status === 'error') {
+    if (job.status === 'error' || job.status === 'partial') {
       $('jobErr').textContent = 'Test stopped: ' + (job.error || 'unknown') + ' — partial results shown below.';
       $('jobErr').classList.remove('hidden');
     } else {
@@ -343,7 +344,7 @@ function renderStatus(s) {
     }
   } else if (s.last) {
     $('progressWrap').classList.add('hidden');
-    // If no active job result in memory, status includes last summary
+    if (s.last.result) renderResult(s.last.result, false);
   } else if (!job) {
     clearResultFields(false);
   }
@@ -357,7 +358,7 @@ function renderHistory(h) {
   const rows = (h.history || []).map((e) => `
     <tr>
       <td>${esc((e.at || '').replace('T', ' ').replace('Z', ' UTC'))}</td>
-      <td><span class="badge ${e.kind === 'auto' ? 'auto' : 'manual'}">${e.kind === 'auto' ? 'auto' : 'manual'}</span></td>
+      <td><span class="badge ${e.source === 'auto' ? 'auto' : 'manual'}">${e.source === 'auto' ? 'auto' : 'manual'}</span></td>
       <td><span class="badge ${e.ok ? 'ok' : 'fail'}">${e.ok ? 'ok' : 'fail'}</span></td>
       <td>${esc(e.ip ?? '—')}</td>
       <td>${esc([e.loc, e.colo].filter(Boolean).join(' / ') || '—')}</td>
