@@ -2,85 +2,80 @@
 
 A diagnostic and network benchmarking plugin for [AIClient2API](https://github.com/justlovemaki/AIClient2API).
 
-It measures the exact outbound route used by AIClient2API — whether via `PROXY_URL` (HTTP, HTTPS, or SOCKS5) or through the container's default network route.
+It measures the outbound route used by AIClient2API — via `PROXY_URL` (HTTP, HTTPS, or SOCKS5) or through the container's default network route.
 
 ![Plugin Type](https://img.shields.io/badge/plugin%20type-middleware-blue)
 ![AIClient2API](https://img.shields.io/badge/AIClient2API-3.x-green)
 ![Version](https://img.shields.io/badge/version-v1.5.1-brightgreen)
 
----
-
 ## Features
 
-- **Comprehensive Route Inspection:**
-  - Outbound Exit IP, Country, City, ASN, and ISP via `ipwho.is` and Cloudflare Trace.
-  - HTTP protocol and TLS version negotiation details.
-  - Cloudflare data center edge code (`colo`).
-- **DNS Performance:**
-  - Local/container DNS resolution timing (not DNS resolution through the proxy).
-- **Latency & Jitter Analysis:**
-  - Multi-probe testing against Cloudflare (`cp.cloudflare.com`) and Google (`gstatic.com`).
-  - Min / Avg / Max latency calculation.
-  - Jitter calculation across consecutive probe sequences.
-  - Fail-fast protection: automatically aborts if the connection route is unreachable.
-- **Throughput Benchmarking:**
-  - Download speed testing (1 MB, 5 MB, 25 MB, 100 MB).
-  - Upload speed testing (2 MB, 10 MB).
-- **Background Health Monitoring:**
-  - Configurable continuous testing schedule (5, 15, 30, or 60 minutes).
-  - Lightweight test routine (Trace + Latency + 1 MB download) to avoid saturating proxies.
-  - In-memory and persistent circular test history (up to 50 runs, survives restarts).
-- **Interactive UI Dashboard:**
-  - Real-time live updating: metrics, ISP, GeoIP, and latency populate incrementally as tests progress.
-  - Streaming download throughput indicator during active downloads.
-  - Inline progress bar and step tracking built directly into the control panel.
-  - Separate dedicated results card with stable layout geometry (no jumping or content shifts).
-  - Responsive control panel served natively inside AIClient2API at `/speedtest.html`.
-  - Dark-mode interface matching the AIClient2API theme.
-- **Reliability & Security:**
-  - Asynchronous background worker model: avoids triggering PluginManager's 10-second synchronous operation timeout.
-  - Per-step and overall deadlines; active HTTP requests are aborted on timeout or plugin shutdown.
-  - Isolated state storage: persistent settings and history are written into `configs/`, ensuring the plugin's package directory remains unmodified (preventing HMAC SHA-256 package hash mismatches).
-  - Compatible with AIClient2API's `createPluginApi` authenticated management interface.
+- Exit IP, country, city, ASN, ISP, TLS, HTTP, and Cloudflare colo inspection.
+- Local/container DNS resolution timing (not DNS resolution through the proxy).
+- Latency and jitter probes against Cloudflare and Google.
+- Download and upload throughput measurements.
+- Background health checks with configurable intervals and up to 50 persisted history records.
+- Dashboard with live progress, incremental metrics, and history.
+- Per-step and overall deadlines; active HTTP requests are aborted on timeout or plugin shutdown.
+- Persistent settings and history stored outside the plugin package in `configs/`.
+- Authenticated management API using AIClient2API's `createPluginApi` interface.
 
----
+## Backend structure
+
+The backend is split by responsibility while keeping the plugin entry point and HTTP routes stable:
+
+| Module | Responsibility |
+|---|---|
+| `index.js` | Plugin lifecycle, route registration, status payloads, and auto-test scheduling |
+| `lib/constants.js` | Endpoints, limits, and test profiles |
+| `lib/proxy.js` | Proxy-agent creation and credential-safe URL display |
+| `lib/storage.js` | Settings and history persistence |
+| `lib/network.js` | HTTP request lifecycle, latency probes, GeoIP, and throughput measurements |
+| `lib/job-manager.js` | Test orchestration, deadlines, cancellation, and history entries |
+
+The browser dashboard remains in `speedtest.html`; its API contract is unchanged.
+
+## Development
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npm test
+```
+
+The test suite covers proxy handling, credential redaction, storage round-trips, throughput calculations, and job lifecycle outcomes.
 
 ## Installation
 
-### Method 1: Upload via AIClient2API Web UI (Recommended)
+### Method 1: Upload via AIClient2API Web UI
 
-1. Download the pre-packaged `speedtest.zip` from [Releases](../../releases) (or package the folder yourself):
-   ```bash
-   zip -r speedtest.zip speedtest/ -x "*.git*"
-   ```
-   *Make sure `index.js` and `speedtest.html` are at the root of the archive or inside the `speedtest/` folder.*
+1. Download the pre-packaged `speedtest.zip` from [Releases](../../releases).
 2. Open the AIClient2API Web Console (`http://<your-host>:3000`).
 3. Navigate to **Plugin Management**.
 4. Click **Upload Plugin** and select `speedtest.zip`.
 5. Enter your admin password and confirm package trust to enable the plugin.
 6. Open `/speedtest.html` to access the benchmark interface.
 
+The ZIP archive must contain `index.js`, `speedtest.html`, `package.json`, and the complete `lib/` directory at its root.
+
 ### Method 2: Manual Filesystem Installation
 
-1. Place the `speedtest` directory inside `src/plugins-user/`:
-   ```bash
-   # If running with Docker Compose:
-   cp -r speedtest /path/to/aiclient2api/plugins/speedtest
-   ```
+1. Place the plugin directory inside `src/plugins-user/`.
 2. Enable the plugin in `configs/plugins.json`:
-   ```json
-   {
-     "plugins": {
-       "speedtest": {
-         "enabled": true
-       }
-     }
-   }
-   ```
-3. Restart AIClient2API.
-4. If using AIClient2API with plugin verification enabled, approve the plugin via the Web UI.
 
----
+```json
+{
+  "plugins": {
+    "speedtest": {
+      "enabled": true
+    }
+  }
+}
+```
+
+3. Restart AIClient2API.
+4. If plugin verification is enabled, approve the plugin via the Web UI.
 
 ## API Endpoints
 
@@ -88,14 +83,12 @@ All endpoints require an authenticated admin session when called directly:
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/speedtest` | Summary status (current settings, running state, last result). |
+| `GET` | `/api/speedtest` | Summary status (settings, running state, last result). |
 | `GET` | `/api/speedtest/status` | Full status including active job progress and network route config. |
 | `GET` | `/api/speedtest/history` | Historical test runs (up to 50 records). |
 | `POST` | `/api/speedtest/run` | Start a manual test run (`{ downloadSize: 25, uploadSize: 2 }`). |
 | `POST` | `/api/speedtest/auto` | Configure automated monitoring (`{ auto: true, intervalMin: 15 }`). |
 | `GET` | `/speedtest.html` | Interactive Web Dashboard. |
-
----
 
 ## License
 
