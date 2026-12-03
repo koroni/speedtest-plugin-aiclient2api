@@ -1,11 +1,11 @@
 {
   "name": "aiclient2api-speedtest",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Diagnostic and network speed benchmark plugin for AIClient2API gateway",
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node index.js"
+    "test": "node --test"
   },
   "keywords": [
     "aiclient2api",
@@ -25,5 +25,9 @@
   "bugs": {
     "url": "https://github.com/koroni/speedtest-plugin-aiclient2api/issues"
   },
-  "homepage": "https://github.com/koroni/speedtest-plugin-aiclient2api#readme"
+  "homepage": "https://github.com/koroni/speedtest-plugin-aiclient2api#readme",
+  "dependencies": {
+    "https-proxy-agent": "^7.0.6",
+    "socks-proxy-agent": "^8.0.5"
+  }
 }
