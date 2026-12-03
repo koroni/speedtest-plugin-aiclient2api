@@ -46,6 +46,50 @@ npm test
 
 The test suite covers proxy handling, credential redaction, storage round-trips, throughput calculations, and job lifecycle outcomes.
 
+## Building the release ZIP
+
+Every distributable release must include the complete `lib/` directory. The plugin imports its backend modules from there; an archive containing only `index.js`, `speedtest.html`, and `package.json` will fail to load.
+
+Run these commands from the repository root, on the release branch or tag:
+
+```bash
+rm -f speedtest.zip
+zip -r speedtest.zip index.js speedtest.html package.json README.md lib/
+```
+
+Check the archive before uploading it:
+
+```bash
+unzip -l speedtest.zip
+```
+
+The archive must have this layout, with `index.js` at the ZIP root (not inside an enclosing `speedtest/` directory):
+
+```text
+index.js
+speedtest.html
+package.json
+README.md
+lib/
+  constants.js
+  job-manager.js
+  network.js
+  proxy.js
+  storage.js
+```
+
+You can run these checks to catch a wrongly nested or incomplete archive:
+
+```bash
+unzip -Z1 speedtest.zip | grep -Fx 'index.js'
+unzip -Z1 speedtest.zip | grep -Fx 'lib/network.js'
+unzip -Z1 speedtest.zip | grep -Fx 'lib/job-manager.js'
+```
+
+All three commands should print a matching path. Do not include the repository's `.git/`, `node_modules/`, `test/`, or `.github/` directories in the release archive.
+
+When preparing a new release, keep the plugin version in `lib/constants.js` and `package.json` in sync, run `npm test`, build and inspect `speedtest.zip`, then attach that exact ZIP file to the GitHub Release. Use the same asset URL in the Plugin Market entry.
+
 ## Installation
 
 ### Method 1: Upload via AIClient2API Web UI
