@@ -417,8 +417,8 @@ const speedtestPlugin = {
         pathCfg = { mode: 'proxy', display: redactProxyUrl(proxyUrl), providers };
       } catch (e) {
         pathAgent = false;
-        pathCfg = { mode: 'direct', display: 'direct (fallback)', providers, error: e.message, proxyConfigured: true };
-        console.log('[speedtest] proxy initialization failed; using direct route: ' + e.message);
+        pathCfg = { mode: 'direct', display: 'direct (fallback)', providers, error: 'invalid or unsupported proxy configuration', proxyConfigured: true };
+        console.log('[speedtest] proxy initialization failed; using direct route (details suppressed)');
       }
     } else {
       pathAgent = false;
