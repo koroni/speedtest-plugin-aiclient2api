@@ -254,7 +254,7 @@ function renderResult(r, isRunning = false) {
   $('kpiAsn').textContent = i.asn ?? '—';
   $('kpiColo').textContent = i.colo ?? '—';
   $('kpiProto').textContent = [i.tls, i.http].filter(Boolean).join(' / ') || '—';
-  $('kpiDns').textContent = r.dnsMs != null ? `${r.dnsMs} ms` : '—';
+  $('kpiDns').textContent = r.dnsMs != null ? `${r.dnsMs} ms (local)` : '—';
   $('kpiTtfb').textContent = i.ttfbMs != null ? `${i.ttfbMs} ms` : '—';
 
   $('latBody').innerHTML = `${latRow('cp.cloudflare.com', lat.cloudflare)}${latRow('www.gstatic.com', lat.gstatic)}`;
@@ -321,7 +321,7 @@ function updateProgressText() {
 
 function renderStatus(s) {
   lastStatus = s;
-  $('ver').textContent = `speedtest plugin v1.5.0`;
+  $('ver').textContent = `speedtest plugin v1.5.1`;
   renderPathLine(s.path);
   renderSizeOptions(s.path?.mode || 'direct');
   const job = s.job;
