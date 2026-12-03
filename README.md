@@ -6,7 +6,7 @@ It measures the exact outbound route used by AIClient2API — whether via `PROXY
 
 ![Plugin Type](https://img.shields.io/badge/plugin%20type-middleware-blue)
 ![AIClient2API](https://img.shields.io/badge/AIClient2API-3.x-green)
-![Version](https://img.shields.io/badge/version-v1.5.0-brightgreen)
+![Version](https://img.shields.io/badge/version-v1.5.1-brightgreen)
 
 ---
 
@@ -17,7 +17,7 @@ It measures the exact outbound route used by AIClient2API — whether via `PROXY
   - HTTP protocol and TLS version negotiation details.
   - Cloudflare data center edge code (`colo`).
 - **DNS Performance:**
-  - Direct DNS resolution timing for endpoints.
+  - Local/container DNS resolution timing (not DNS resolution through the proxy).
 - **Latency & Jitter Analysis:**
   - Multi-probe testing against Cloudflare (`cp.cloudflare.com`) and Google (`gstatic.com`).
   - Min / Avg / Max latency calculation.
@@ -39,7 +39,7 @@ It measures the exact outbound route used by AIClient2API — whether via `PROXY
   - Dark-mode interface matching the AIClient2API theme.
 - **Reliability & Security:**
   - Asynchronous background worker model: avoids triggering PluginManager's 10-second synchronous operation timeout.
-  - Strict step caps and request timeouts to prevent hung sockets or frozen processes.
+  - Per-step and overall deadlines; active HTTP requests are aborted on timeout or plugin shutdown.
   - Isolated state storage: persistent settings and history are written into `configs/`, ensuring the plugin's package directory remains unmodified (preventing HMAC SHA-256 package hash mismatches).
   - Compatible with AIClient2API's `createPluginApi` authenticated management interface.
 
